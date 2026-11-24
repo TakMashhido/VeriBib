@@ -3,7 +3,7 @@
 **Free citation checker that catches AI-hallucinated references.**
 Paste a bibliography and VeriBib verifies every entry against Crossref, OpenAlex, DataCite, arXiv, PubMed, Google Books and live web pages. It then flags what's fake and gives you corrected citations.
 
-**[Try it →](https://takmashhido.github.io/VeriBib/)**
+**[Try it →](https://koustavmondal.com/VeriBib/)**
 
 [![CI](https://github.com/TakMashhido/VeriBib/actions/workflows/ci.yml/badge.svg)](https://github.com/TakMashhido/VeriBib/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-6366f1.svg)](LICENSE)
