@@ -74,4 +74,4 @@ test/              node:test suites (offline)
 
 ## License
 
-MIT © [Koustav Kumar Mondal](https://koustav.isroot.in)
+MIT © [Koustav Kumar Mondal](https://koustavmondal.com)
