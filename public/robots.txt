@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /api/
 
-Sitemap: https://takmashhido.github.io/VeriBib/sitemap.xml
+Sitemap: https://koustavmondal.com/VeriBib/sitemap.xml
