@@ -2,7 +2,7 @@
 // score each candidate record, and reach a verdict with human-readable evidence.
 
 import * as P from "./providers.js";
-import { titleSimilarity, tokenCover, surnameKey, jaroWinkler } from "./fuzzy.js";
+import { titleSimilarity, tokenCover, surnameKey, jaroWinkler, normalize } from "./fuzzy.js";
 import { formatAll } from "./format.js";
 
 const WEIGHTS = { title: 55, authors: 25, year: 15, venue: 5 };
@@ -38,7 +38,14 @@ export function scoreCandidate(entry, rec, via = "search") {
 
   // Title
   let titleSim = null;
-  if (entry.title) titleSim = titleSimilarity(entry.title, rec.title);
+  if (entry.title) {
+    titleSim = titleSimilarity(entry.title, rec.title);
+    if (entry.lostSpaces && titleSim < 0.95) {
+      // Without spaces the journal name can stay attached to the end of the title.
+      const [cited, real] = [entry.title, rec.title].map((x) => normalize(x).replace(/ /g, ""));
+      if (real.length >= 25 && cited.startsWith(real)) titleSim = 0.95;
+    }
+  }
   else if (!entry.doi && !entry.arxivId && !entry.url && entry.raw?.length >= 20) titleSim = 0.9 * tokenCover(entry.raw, rec.title, true);
   if (titleSim != null) parts.title = titleSim;
 

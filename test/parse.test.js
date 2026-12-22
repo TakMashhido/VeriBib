@@ -236,3 +236,35 @@ test("PDF paste: joined names, acronyms and a journal that starts with a year ar
   assert.equal(titleSimilarity(f.title, "The Optimal Power for Rayleigh Fading Links"), 1);
   assert.deepEqual(splitReferences("[1]Li,D.(2014).Removalofnitrogen.Water,3,1–9.\n[2]vanNorren,D.(2015).Lightdamage.Eye,30,1–9.").length, 2);
 });
+
+test("unnumbered lists: unusual names after a finished entry start a new one", () => {
+  const entries = splitReferences(`Müller, R. (2024). The evolution of frameworks. History of Science, 46(4). https://doi.org/10.1007/s40656-024-00629-3
+박연관. (2015). A study on the Trickster in folktales. Folklore, 24(3), 225–248. https://doi.org/10.21485/hufsea.2015.24.3.009
+K, U. R., & P, A. P. (2023). Hybrid Deep Learning Classification. ICISCoIS, 688–693. https://doi.org/10.1109/iciscois56541.2023.10100467
+Lusiana, & Kesumawati, N. (2023). Mathematical proving. Journal of Mathematics, 4(1), 1–9.`);
+  assert.equal(entries.length, 4);
+});
+
+test("unnumbered lists: titles, brackets and venues broken across lines stay in one entry", () => {
+  const entries = splitReferences(`Pan, J., & Qiu, X. (2026). Career prospect evaluation under multi-objective optimization.
+International Conference on Machine Vision (MVDL 2026), 19.
+J. V. Bukowski and C. M. Steel, “Case study of a platform testing initiative,” in Symposium. 1999 Proceedings (Cat.
+No.99CH36283), pp. 224–229, 1999.
+W. Guzman and A. J. Pyrtle, “Anthropogenic radionuclides in Puerto Rico,” in Proceedings of OCEANS 2005
+MTS/IEEE, pp. 1104–1109, 2005.
+A. Novak, “Edge Detection,” in 2007 IEEE International Conference on Image Processing, pp.
+III–49–III–52, 2007.`);
+  assert.equal(entries.length, 4);
+});
+
+test("a German quotation does not swallow the entries after it", () => {
+  const entries = splitReferences(`Novak, A. (2012). Risk models. 7th Conference „Business and Management“, 1–6.
+Ma, Y., & Bland, J. (2025). Pupil size patterns. Vision, 3(1), 1–9.
+Smith, J. (2020). A study of things. Journal of Stuff, 4(2), 1–10.`);
+  assert.equal(entries.length, 3);
+});
+
+test("a note after a DOI stays with its entry", () => {
+  const entries = splitReferences("Smith, J. (2020). A study of things. Journal of Stuff, 4(2), 1–10. https://doi.org/10.1016/j.stuff.2020.01\nAccessed 5 May 2021.");
+  assert.equal(entries.length, 1);
+});

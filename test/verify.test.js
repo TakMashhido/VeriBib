@@ -161,3 +161,9 @@ test("a made-up reference without spaces is still flagged", async () => {
   const v = await check("E. R.Dorseyet al., “QuantumTeleportationof theParkinsonGenome,”JournalofParkinson’sDisease,vol.8,no.s1,pp.S3–S8,2018.");
   assert.notEqual(v.status, "verified");
 });
+
+test("without spaces, a journal name stuck to the title does not hide the match", async () => {
+  routes.push(crSearch(DORSEY));
+  const v = await check("Dorsey,E.R.(2018).Theemergingevidenceoftheparkinsonpandemic.e-Journalofparkinsonstudies,8,3–8.");
+  assert.equal(v.status, "verified");
+});

@@ -18,12 +18,47 @@ const AUTHOR_START_RES = [
   new RegExp(`^\\p{Lu}\\.(?:\\s*-?\\p{Lu}\\.)*\\s*${PARTICLE_START}\\p{Lu}[\\p{L}'’-]+`, "u"), // F. Surname / L.-F. de Surname
   new RegExp(`^${NAME_START}\\s+\\p{Lu}{1,3}[.,\\s]`, "u"), // Surname FM, (Vancouver)
   new RegExp(`^${NAME_START},?\\s+(?:and|&)\\s+(?:\\p{Lu}\\.\\s*)*${NAME_START}(?:\\s+${NAME_START})?[,.]?\\s*\\(?${YEAR}`, "u"), // Smith and Lee (2020)
+  /^\p{Lu},\s*\p{Lu}\./u, // one-letter surname: K, U. R.
+  new RegExp(`^${NAME_START}(?:\\s+${NAME_START}){0,2},?\\s+et\\s+al\\b`, "u"), // Chang Wenzhi et al.
+  /^\p{Lo}{2,12}\s*[.,(]/u, // names in scripts without capitals
 ];
 
 // The entry so far stops at a point where more must follow: right after "(2019).",
 // after a title that ends in ,” or inside an open quotation.
 function isUnfinished(cur) {
-  return new RegExp(`\\((?:${YEAR}[a-z]?|n\\.d\\.)\\)[.,:]?$`).test(cur) || /,[”"]$/.test(cur) || cur.lastIndexOf("“") > cur.lastIndexOf("”");
+  return new RegExp(`\\((?:${YEAR}[a-z]?|n\\.d\\.)\\)[.,:]?$`).test(cur) || /,[”"]$/.test(cur) || /(?:,\s*(?:\.\s?){3}|…|&|\b(?:pp?|vols?|no|eds?)\.)$/i.test(cur) || hasOpenQuote(cur) || hasOpenBracket(cur);
+}
+
+function hasOpenQuote(text) {
+  const t = text.replace(/„[^“”]*[“”]/g, ""); // German quotes close with “
+  const open = t.lastIndexOf("“");
+  return open > t.lastIndexOf("”") && t.length - open < 400; // longer than any title: a stray mark
+}
+
+// Authors followed by a quoted title, when the entry before already has its own title.
+function startsQuotedEntry(cur, line) {
+  return /[”"]/.test(cur) && /^[\p{Lu}\p{Lo}][^“”"\d]{1,150}[,.]\s*[“"]/u.test(line);
+}
+
+function hasOpenBracket(text) {
+  const t = text.replace(/https?:\/\/\S+|10\.\d{4,9}\/\S+/g, "");
+  return t.lastIndexOf("(") > t.lastIndexOf(")");
+}
+
+// Only a title so far, or a venue name that ends in its year ("in Proceedings of OCEANS 2005"):
+// the next line needs a clear author to count as a new entry.
+function endsBeforeSource(cur) {
+  return (
+    new RegExp(`\\(${YEAR}[a-z]?\\)[.,:]?\\s+[^.]*[.?!)]?$`).test(cur) ||
+    /[.?!][”"]$/.test(cur) ||
+    new RegExp(`(?:[”"]|[”"]\\s*in|(?!\\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec))\\b\\p{L}+)\\s+${YEAR}$`, "u").test(cur)
+  );
+}
+
+// Text after a complete DOI belongs to the next entry, unless it is a note about the link.
+const AFTER_LINK_NOTE_RE = /^(?:accessed|retrieved|available|last\s+accessed|pmid|pmcid|epub|crossref|google\s+scholar|pubmed|doi|isbn|issn)\b/i;
+function startsAfterDoi(cur, line) {
+  return /10\.\d{4,9}\/\S*[^\s\-_/.]\.?$/.test(cur) && /^[\p{Lu}\p{Lo}]/u.test(line) && /\s/.test(line) && !AFTER_LINK_NOTE_RE.test(line);
 }
 
 // "Eye, 30(2), 169–172." / "Perceptual and Motor Skills, vol. 73": the journal part of the previous entry.
@@ -327,8 +362,8 @@ function splitPlain(text) {
     else {
       // A trailing DOI/URL fragment may continue on the next line, unless that line starts a new reference.
       const openLink = LINK_TAIL_RE.test(cur);
-      const curDone = (!openLink && /[.!?)"”\]\d/]$/.test(cur)) || (openLink && looksLikeEntryStart(t));
-      startsNew = curDone && !isUnfinished(cur) && !isJournalLine(t) && (looksLikeEntryStart(t) || (yearRe.test(cur) && yearRe.test(t) && /^[\p{Lu}"“]/u.test(t)));
+      const curDone = (!openLink && /[.!?)"”\]\d/]$/.test(cur)) || (openLink && (looksLikeEntryStart(t) || startsAfterDoi(cur, t)));
+      startsNew = curDone && !isUnfinished(cur) && !isJournalLine(t) && (looksLikeEntryStart(t) || startsAfterDoi(cur, t) || startsQuotedEntry(cur, t) || (!endsBeforeSource(cur) && yearRe.test(cur) && yearRe.test(t) && /^[\p{Lu}"“]/u.test(t)));
     }
     if (startsNew) {
       entries.push(cur);
