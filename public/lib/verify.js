@@ -205,7 +205,10 @@ export async function verifyEntry(entry, { signal } = {}) {
     best = pickBest(scored);
 
     if (!isStrong(best)) {
+      // With its spaces lost, a title may match no search index. Journal, volume, pages and year still identify the paper.
+      const where = entry.lostSpaces && entry.venue && [entry.venue, entry.volume, entry.pages].filter(Boolean).join(" ");
       const stageB = [
+        where && log.run("Crossref journal search", () => P.crossrefSearch({ ...q, title: where }, opts)).then((r) => r?.forEach((x) => add(x, "search"))),
         P.IS_NODE && csLike && !isRateLimited("export.arxiv.org") && log.run("arXiv search", () => P.arxivSearch(q, { ...opts, rows: 3 })).then((r) => r?.forEach((x) => add(x, "search"))),
         (BIO_HINT.test(queryTitle) || BIO_HINT.test(entry.venue || "") || !csLike) && log.run("PubMed search", () => P.pubmedSearch(q, opts)).then((r) => r?.forEach((x) => add(x, "search"))),
         (entry.type === "book" || (best?.score ?? 0) < 55) && log.run("Google Books", () => P.googleBooksSearch(q, opts)).then((r) => r?.forEach((x) => add(x, "search"))),

@@ -156,6 +156,47 @@ test("PDF paste: ligature glyphs, soft hyphens and spacing accents are repaired"
   assert.deepEqual(f.surnames, ["scholkopf"]);
 });
 
+const NO_SPACES = "E. R.Dorseyet al., “TheEmergingEvidenceof theParkinsonPan demic,”JournalofParkinson’sDisease,vol.8,no.s1,pp.S3–S8,2018.";
+
+test("PDF paste: a reference that lost its spaces is split back into words", () => {
+  const f = extractFields(splitReferences(NO_SPACES)[0]);
+  assert.equal(f.title, "The Emerging Evidence of the Parkinson Pan demic");
+  assert.deepEqual(f.surnames, ["dorsey"]);
+  assert.equal(f.venue, "Journal of Parkinson’s Disease");
+  assert.equal(f.volume, "8");
+  assert.equal(f.year, 2018);
+  assert.equal(f.raw, NO_SPACES, "the pasted text itself is shown unchanged");
+});
+
+test("PDF paste: numbered references without spaces after the marker are separated", () => {
+  const entries = splitReferences(`[1]${NO_SPACES}\n[2]Y.LeCun,Y.Bengio,andG.Hinton,“Deeplearning,”Nature,vol.521,pp.436–444,2015.`);
+  assert.equal(entries.length, 2);
+  const f = extractFields(entries[1]);
+  assert.deepEqual(f.surnames, ["lecun", "bengio", "hinton"]);
+  assert.equal(f.year, 2015);
+});
+
+test("PDF paste: APA text without spaces keeps its DOI intact", () => {
+  const f = extractFields("Dorsey,E.R.,Sherer,T.,Okun,M.S.,&Bloem,B.R.(2018).TheEmergingEvidenceoftheParkinsonPandemic.JournalofParkinson’sDisease,8(1),3–8.https://doi.org/10.3233/JPD-181474");
+  assert.equal(f.title, "The Emerging Evidence of the Parkinson Pandemic");
+  assert.equal(f.doi, "10.3233/JPD-181474");
+  assert.equal(f.surnames[0], "dorsey");
+  assert.equal(f.venue, "Journal of Parkinson’s Disease");
+});
+
+test("references with normal spacing are never re-spaced", () => {
+  for (const r of [
+    "Krizhevsky, A., Sutskever, I., & Hinton, G. (2017). ImageNet classification with deep convolutional neural networks. Communications of the ACM, 60(6), 84-90.",
+    "McDonald, R., & LeCun, Y. (2019). PyTorch and GitHub for BioMed research. PLoS ONE, 4(2), 1-9.",
+    "Bundesverfassungsgericht, A. (2009). Verfassungsrechtliche Grundlagen der Informationsgesellschaft. Verwaltungsarchiv, 4(2), 1-9.",
+  ]) assert.equal(extractFields(r).lostSpaces, undefined, r);
+});
+
+test("title similarity ignores spacing but not wording", () => {
+  assert.equal(titleSimilarity("TheEmergingEvidenceof theParkinsonPan demic", "The Emerging Evidence of the Parkinson Pandemic"), 1);
+  assert.ok(titleSimilarity("TheEmergingEvidenceof theParkinsonPan demic", "The Emerging Evidence of the Alzheimer Pandemic") < 0.8);
+});
+
 test("an Epub year next to the issue year is kept as an alternative year", () => {
   const f = extractFields("Smith J, Lee K. A trial of things. Lancet. 2019 Jan;393(1):1-9. Epub 2018 Dec 5.");
   assert.equal(f.year, 2019);
