@@ -202,3 +202,37 @@ test("an Epub year next to the issue year is kept as an alternative year", () =>
   assert.equal(f.year, 2019);
   assert.deepEqual(f.altYears, [2018]);
 });
+
+test("page ranges and years inside titles are not mistaken for the publication year", () => {
+  assert.equal(extractFields("Moonen, Justine E., et al. “Cerebral Blood Flow and Cognition.” Hypertension, vol. 77, no. 6, 2021, pp. 2075–2083.").year, 2021);
+  assert.equal(extractFields("M. Neri and G. Blanco, “Rebuilding the Etna Landscape After the 2018 Earthquake,” Applied Sciences, vol. 16, no. 15, p. 7526, 2026.").year, 2026);
+});
+
+test("quoted phrases inside a title do not cut it short", () => {
+  assert.equal(extractFields("V. D. Johnston, “Erratum: “Spectra of 11 L and T Dwarfs” (2019 RNAAS 3 52),” Research Notes of the AAS, vol. 3, 2019.").title, "Erratum: “Spectra of 11 L and T Dwarfs” (2019 RNAAS 3 52)");
+  assert.equal(extractFields("Tanaka, K. (2021). A Concept of “Boundary Determination” in Skull Base Surgery. Journal of Craniofacial Surgery, 32(8), 820–822.").title, "A Concept of “Boundary Determination” in Skull Base Surgery");
+});
+
+test("double surnames and all-capital names are read in full", () => {
+  assert.deepEqual(extractFields("P. Ramchandra Baviskar and V. B. Tungikar, “Detection of multiple cracks by vibrations,” Structures, vol. 10, 2014.").surnames, ["baviskar", "tungikar"]);
+  assert.equal(extractFields("HURLEY, BERNARD R., et al. “Laser treatment for retinopathy.” Retina, vol. 26, no. 7, 2006.").surnames[0], "hurley");
+});
+
+test("PDF paste: wrapped journal lines and stray numbers do not start a new reference", () => {
+  const entries = splitReferences(`Lester, D. (1991). Social Correlates of Suicide in Urban and Rural Regions.
+Perceptual and Motor Skills, 73(1), 274–274. https://doi.org/10.2466/pms.1991.73.1.274
+van Norren, D., & Vos, J. J. (2015). Light damage to the retina: an historical approach.
+Eye, 30(2), 169–172. https://doi.org/10.1038/eye.2015.218
+Lin, Z., Liu, M., & Yang, P. (2019).
+Genome-Wide DNA Methylation Profiling in the Lotus Flower. Plants, 8(5),
+135. https://doi.org/10.3390/plants8050135`);
+  assert.equal(entries.length, 3);
+  assert.deepEqual(entries.map((e) => extractFields(e).year), [1991, 2015, 2019]);
+});
+
+test("PDF paste: joined names, acronyms and a journal that starts with a year are separated", () => {
+  assert.deepEqual(extractFields("G.SarwarandJ.Alam,“Kineticevolutionoffluctuations,”InternationalJournalofModernPhysicsA,vol.33,2018.").surnames, ["sarwar", "alam"]);
+  const f = extractFields("Su,W.,Lee,S.,&Matyjas,J.D.(2010).TheOptimalPowerforRayleighFadingLinks.2010IEEEInternationalConferenceonCommunications,1–5.");
+  assert.equal(titleSimilarity(f.title, "The Optimal Power for Rayleigh Fading Links"), 1);
+  assert.deepEqual(splitReferences("[1]Li,D.(2014).Removalofnitrogen.Water,3,1–9.\n[2]vanNorren,D.(2015).Lightdamage.Eye,30,1–9.").length, 2);
+});

@@ -122,6 +122,7 @@ test("a cited issue (print) year is not flagged when the record was first publis
   assert.equal(v.status, "verified");
   assert.ok(!v.flags.some((f) => f.code === "year"), "no year conflict");
   assert.equal(v.checks.find((c) => c.id === "year").status, "pass");
+  assert.match(v.citations.apa, /\(2020\)/, "the corrected citation keeps the issue year");
 });
 
 test("a genuinely wrong year is still flagged", async () => {

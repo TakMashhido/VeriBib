@@ -5,19 +5,38 @@
 
 import { surnameKey } from "./fuzzy.js";
 
-const MARKER_RE = /^\s*(?:\[\d{1,3}\](?:\s+|(?=[\p{Lu}"“]))|(?:\(\d{1,3}\)|\d{1,3}[.)])\s+)/u;
+const MARKER_RE = /^\s*(?:\[\d{1,3}\](?:\s+|(?=[\p{L}"“]))|(?:\(\d{1,3}\)|\d{1,3}[.)])\s+)/u;
 const BIB_START_RE = /(?<=^|[\s\]\)>])@\s*([a-zA-Z]+)\s*([{(])/g;
 const RIS_RE = /^TY\s{1,2}-/m;
 const LINK_TAIL_RE = /(?:doi\.org\/|doi:?\s*10\.|https?:\/\/)\S*$/i;
 const YEAR = "(?:1[5-9]\\d{2}|20\\d{2})";
 
 const NAME_START = "\\p{Lu}[\\p{L}'’\\-]+";
+const PARTICLE_START = "(?:(?:van|von|de|der|den|del|della|da|di|du|dos|das|la|le|el|al|bin|ibn|ben|ter|ten|zu|af|av)\\s*(?=\\p{Lu}|\\p{Ll}+\\s*\\p{Lu})){0,3}";
 const AUTHOR_START_RES = [
-  new RegExp(`^${NAME_START},\\s*\\p{Lu}`, "u"), // Surname, F.
-  /^\p{Lu}\.(?:\s*\p{Lu}\.)*\s*\p{Lu}[\p{L}'’-]+/u, // F. Surname
+  new RegExp(`^${PARTICLE_START}${NAME_START}(?:\\s+${NAME_START})?[*†‡]*,\\s*\\p{Lu}`, "u"), // Surname, F. / van der Berg, F.
+  new RegExp(`^\\p{Lu}\\.(?:\\s*-?\\p{Lu}\\.)*\\s*${PARTICLE_START}\\p{Lu}[\\p{L}'’-]+`, "u"), // F. Surname / L.-F. de Surname
   new RegExp(`^${NAME_START}\\s+\\p{Lu}{1,3}[.,\\s]`, "u"), // Surname FM, (Vancouver)
-  new RegExp(`^${NAME_START},?\\s+(?:and|&)\\s+`, "iu"),
+  new RegExp(`^${NAME_START},?\\s+(?:and|&)\\s+(?:\\p{Lu}\\.\\s*)*${NAME_START}(?:\\s+${NAME_START})?[,.]?\\s*\\(?${YEAR}`, "u"), // Smith and Lee (2020)
 ];
+
+// The entry so far stops at a point where more must follow: right after "(2019).",
+// after a title that ends in ,” or inside an open quotation.
+function isUnfinished(cur) {
+  return new RegExp(`\\((?:${YEAR}[a-z]?|n\\.d\\.)\\)[.,:]?$`).test(cur) || /,[”"]$/.test(cur) || cur.lastIndexOf("“") > cur.lastIndexOf("”");
+}
+
+// "Eye, 30(2), 169–172." / "Perceptual and Motor Skills, vol. 73": the journal part of the previous entry.
+function isJournalLine(line) {
+  return /^[^.“”"]{2,140}?,\s*(?:vol\.\s*)?\d{1,4}\s*(?:\(|,\s*(?:no\.|pp?\.|\d))/.test(line);
+}
+
+// Numbered list: the text opens with a marker, or the markers count upwards.
+function isNumberedList(lines) {
+  if (MARKER_RE.test(lines[0])) return true;
+  const nums = lines.filter((l) => MARKER_RE.test(l)).map((l) => Number(l.match(/\d+/)[0]));
+  return nums.length >= 2 && nums.every((n, i) => !i || n === nums[i - 1] + 1);
+}
 
 function looksLikeEntryStart(line) {
   return AUTHOR_START_RES.some((re) => re.test(line));
@@ -210,14 +229,18 @@ export function hasLostSpaces(text) {
   const t = String(text || "").replace(LINKISH_RE, " ");
   if (HUMPED_RE.test(t)) return true;
   // Long words alone are not a sign (German compounds); punctuation must be glued to the next word too.
-  if (!/[\p{L}\d)][,.;:][”"]?\p{L}{2}/u.test(t)) return false;
+  const glued = (t.match(/[\p{Ll}\d)][,.;:][”"]?\p{L}{2}/gu) || []).length;
+  if (!glued) return false;
+  if (glued >= 3) return true;
   const words = t.split(/\s+/).map((w) => (w.match(/\p{Script=Latin}/gu) || []).length).filter(Boolean);
   const letters = words.reduce((a, b) => a + b, 0);
   return letters >= 30 && letters / words.length > 10; // ordinary references average 4 to 7
 }
 
 function splitGluedWord(word) {
-  const humps = word.split(/(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu}{2})(?=\p{Lu}\p{Ll}{2})/u);
+  const acronym = word.match(/^(\p{Lu}{2,})(and|of|for|with|in|from|on|via|the)$/u); // "MLEand"
+  if (acronym) return `${acronym[1]} ${acronym[2]}`;
+  const humps = word.split(/(?<=\p{Ll})(?=\p{Lu}\p{L})|(?<=\p{Lu}{2})(?=\p{Lu}\p{Ll}{2})/u);
   const parts = [];
   for (const h of humps) {
     if (parts.length && NAME_PREFIX.test(parts.at(-1))) parts[parts.length - 1] += h; // McDonald, LeCun
@@ -237,10 +260,13 @@ function splitGluedWord(word) {
 export function restoreSpaces(text) {
   const fix = (s) =>
     s
-      .replace(/(\p{Ll})et\s*al\b(?=\.?[\s,.(“"]|$)/gu, "$1 et al")
+      .replace(/(\p{L}{2})et\s*al\b(?=\.?[\s,.(“"]|$)/gu, "$1 et al")
+      .replace(/(\p{L}{2})and\s*(?=\p{Lu}\.)/gu, "$1 and ") // "SmithandJ. Lee"
       .replace(/([,;:])(?=[\p{L}“])/gu, "$1 ")
       .replace(/(?<=\p{L}),(?=\d)/gu, ", ")
       .replace(/(?<=[\p{Ll}\d)]|\p{Lu})\.(?=\p{Lu}\p{Ll}|“)/gu, ". ")
+      .replace(/(?<=\p{L}{2}\p{Ll}|[\d)])([.?!])(?=\p{Lu})/gu, "$1 ")
+      .replace(/(?<=\p{Ll}{3})([.?!])(?=(?:1[5-9]|20)\d{2})/gu, "$1 ") // "FadingLinks.2010IEEEConference"
       .replace(/(?<=[\p{L}.,])(?=“)/gu, " ")
       .replace(/”(?=[\p{L}\d])/gu, "” ")
       .replace(/\p{L}{5,}/gu, splitGluedWord);
@@ -260,7 +286,9 @@ function splitPlain(text) {
   if (!lines.length) return [];
 
   // 1. Numbered markers: [1], 1., (1)
-  if (lines.some((l) => MARKER_RE.test(l))) {
+  if (isNumberedList(lines)) {
+    // In a "[1]" list, a wrapped line that happens to start with "299. " is not a new entry.
+    const isMarker = /^\[\d/.test(lines[0]) && lines.filter((l) => /^\[\d/.test(l)).length > 1 ? (l) => /^\[/.test(l) && MARKER_RE.test(l) : (l) => MARKER_RE.test(l);
     const entries = [];
     let cur = [];
     const flush = () => {
@@ -268,7 +296,7 @@ function splitPlain(text) {
       cur = [];
     };
     for (const line of lines) {
-      if (MARKER_RE.test(line)) {
+      if (isMarker(line)) {
         flush();
         cur.push(line.replace(MARKER_RE, ""));
       } else cur.push(line);
@@ -300,7 +328,7 @@ function splitPlain(text) {
       // A trailing DOI/URL fragment may continue on the next line, unless that line starts a new reference.
       const openLink = LINK_TAIL_RE.test(cur);
       const curDone = (!openLink && /[.!?)"”\]\d/]$/.test(cur)) || (openLink && looksLikeEntryStart(t));
-      startsNew = curDone && (looksLikeEntryStart(t) || (yearRe.test(cur) && yearRe.test(t) && /^[\p{Lu}"“]/u.test(t)));
+      startsNew = curDone && !isUnfinished(cur) && !isJournalLine(t) && (looksLikeEntryStart(t) || (yearRe.test(cur) && yearRe.test(t) && /^[\p{Lu}"“]/u.test(t)));
     }
     if (startsNew) {
       entries.push(cur);
@@ -647,8 +675,8 @@ export function extractSurnames(authorsRaw) {
   const add = (re, group = 1) => {
     for (const m of text.matchAll(re)) hits.push({ i: m.index + m[0].indexOf(m[group]), s: m[group] });
   };
-  add(/(\p{Lu}[\p{L}'’-]+)\s*,\s*(?:\p{Lu}\p{Ll}+|\p{Lu}(?:\.|(?![\p{L}])))/gu); // Surname, F. / Surname, Given
-  add(/(?:\p{Lu}\.\s*(?:-\s*)?)+(\p{Lu}[\p{L}'’-]+)(?![\p{L}.])/gu); // F. M. Surname
+  add(/(\p{Lu}[\p{L}'’-]+)\s*,\s*(?:\p{Lu}\p{L}+|\p{Lu}(?:\.|(?![\p{L}])))/gu); // Surname, F. / Surname, Given
+  add(/(?:\p{Lu}\.\s*(?:-\s*)?)+(\p{Lu}[\p{L}'’-]+(?:\s+(?!(?:Jr|Sr|II|III|IV)\b)\p{Lu}[\p{L}'’-]+)*)(?![\p{L}.])/gu); // F. M. Surname, F. Double Surname
   add(/(?:^|,\s*|\band\s+)(\p{Lu}[\p{L}'’-]+)\s+\p{Lu}{1,3}(?=[,.;]|\s*$)/gu); // Surname FM (Vancouver)
   add(/\band\s+\p{Lu}\p{Ll}+(?:\s+\p{Lu}\.?)?\s+(\p{Lu}[\p{L}'’-]+)/gu); // and Given Surname (Chicago/MLA)
   hits.sort((a, b) => a.i - b.i);
@@ -671,6 +699,18 @@ export function extractSurnames(authorsRaw) {
 }
 
 function quotedTitle(text) {
+  // Curly quotes can nest: “Erratum: “Spectra of dwarfs” (2019)”
+  const open = text.indexOf("“");
+  if (open !== -1) {
+    let depth = 0;
+    for (let i = open; i < text.length && i < open + 400; i++) {
+      if (text[i] === "“") depth++;
+      else if (text[i] === "”" && --depth === 0) {
+        if (i - open > 8) return text.slice(open + 1, i).replace(/\s+/g, " ").replace(/[\s,.;:]+$/, "").trim();
+        break;
+      }
+    }
+  }
   const m =
     text.match(/[“"]([^“”"]{8,300}?)[”"]/) ||
     text.match(/(?:^|\s)‘([^‘’]{8,300})’/) ||
@@ -724,7 +764,8 @@ function extractYear(text) {
   const vanc = text.match(new RegExp(`\\b(${YEAR})(?:\\s+[A-Z][a-z]{2})?\\s*;`));
   if (vanc) return parseInt(vanc[1], 10);
   const end = text.match(new RegExp(`\\b(${YEAR})[a-z]?[.\\s]*$`));
-  if (end) return parseInt(end[1], 10);
+  const endsInPages = end && /(?:\bpp?\.?|\bpages?|:)\s*(?:\w*\d\s*[-–]+\s*)?$/i.test(text.slice(0, end.index)); // "2006, pp. 2070–2082."
+  if (end && !endsInPages) return parseInt(end[1], 10);
   for (const m of text.matchAll(new RegExp(`\\b(${YEAR})\\b`, "g"))) {
     const before = text.slice(Math.max(0, m.index - 2), m.index);
     const after = text.slice(m.index + 4, m.index + 6);
@@ -811,7 +852,8 @@ export function extractFields(raw) {
   if (body.length >= 5) {
     const { authorsRaw, rest, mode } = splitAuthors(body);
     if (authorsRaw) f.authorsRaw = authorsRaw;
-    const qt = quotedTitle(rest);
+    // After "Author (2020)." an unquoted title may itself contain a quoted phrase.
+    const qt = mode === "year-paren" && !/^\s*["“'‘]/.test(rest) ? null : quotedTitle(rest);
     let after = "";
     if (qt) {
       f.title = qt;
@@ -823,6 +865,8 @@ export function extractFields(raw) {
       if (title.length >= 5 && /\p{L}{2}/u.test(title)) f.title = title;
       after = chunks.slice(1).join(" ");
     }
+    // A year inside the title ("The 2018 earthquake") is not the publication year.
+    if (qt && mode !== "year-paren") f.year = extractYear(after) ?? f.year;
     if (f.title) f.title = f.title.replace(/^[*_]+|[*_]+$/g, "").trim();
     const venueSrc = mode === "quoted" || qt ? after.split(/,\s*(?:vol\.|no\.|pp\.|\d{4}\b)|\.\s/)[0] : chunkSplit(after)[0];
     f.venue = cleanVenue(venueSrc);

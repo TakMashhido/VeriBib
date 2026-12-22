@@ -288,6 +288,8 @@ function decide({ entry, best, idCand, doi, page, entryFlags, sources, started }
   }
 
   const shown = chosen || null;
+  // Online-first papers carry two valid years; keep the one the author cited when it is on the record.
+  const shownRec = shown && shown.yearInfo?.diff === 0 ? { ...shown.rec, year: shown.yearInfo.record } : shown?.rec;
   const confidence = status === "not_found" ? Math.min(best?.score ?? 0, 49) : best ? best.score : 50;
   // Evidence from an unrelated "closest" record is noise, so only keep it when it is plausibly the same work.
   const related = best && (best.titleSim == null || best.titleSim >= 0.55);
@@ -301,13 +303,13 @@ function decide({ entry, best, idCand, doi, page, entryFlags, sources, started }
     status,
     confidence,
     message,
-    matchedRecord: shown ? shown.rec : null,
+    matchedRecord: shown ? shownRec : null,
     closestRecord: !shown && related && best.score >= 30 && best.rec.type !== "web" ? best.rec : null,
     titleSimilarity: best?.titleSim != null ? pct(best.titleSim) : null,
     checks,
     flags: allFlags,
     sources,
-    citations: shown && shown.rec.title ? formatAll(shown.rec) : null,
+    citations: shown && shown.rec.title ? formatAll(shownRec) : null,
     durationMs: Date.now() - started,
   };
 }
