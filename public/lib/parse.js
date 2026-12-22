@@ -5,7 +5,7 @@
 
 import { surnameKey } from "./fuzzy.js";
 
-const MARKER_RE = /^\s*(?:\[\d{1,3}\]|\(\d{1,3}\)|\d{1,3}[.)])\s+/;
+const MARKER_RE = /^\s*(?:\[\d{1,3}\](?:\s+|(?=[\p{Lu}"“]))|(?:\(\d{1,3}\)|\d{1,3}[.)])\s+)/u;
 const BIB_START_RE = /(?<=^|[\s\]\)>])@\s*([a-zA-Z]+)\s*([{(])/g;
 const RIS_RE = /^TY\s{1,2}-/m;
 const LINK_TAIL_RE = /(?:doi\.org\/|doi:?\s*10\.|https?:\/\/)\S*$/i;
@@ -197,6 +197,60 @@ function tidyPlain(text) {
     pending = "";
   }
   return out.join("\n").trim();
+}
+
+// Some PDFs store no space characters, so a copied reference arrives as
+// "TheEmergingEvidenceof theParkinsonPan demic,”JournalofParkinson’sDisease".
+const LINKISH_RE = /https?:\/\/\S+|\b(?:doi:?\s*)?10\.\d{4,9}\/\S+/gi;
+const HUMPED_RE = /(?:\p{Lu}\p{Ll}{2,}){3,}/u;
+const NAME_PREFIX = /^(?:Mc|Mac|Le|La|De|Di|Du|Van|Von|Fitz)$/;
+const GLUED_TAIL_RE = /^(\p{L}{3,}?)((?:of|for|with|from)?the|of|for|with|from|(?<!m|st|us|xp|l|r|b|sh|wh)and)$/u;
+
+export function hasLostSpaces(text) {
+  const t = String(text || "").replace(LINKISH_RE, " ");
+  if (HUMPED_RE.test(t)) return true;
+  // Long words alone are not a sign (German compounds); punctuation must be glued to the next word too.
+  if (!/[\p{L}\d)][,.;:][”"]?\p{L}{2}/u.test(t)) return false;
+  const words = t.split(/\s+/).map((w) => (w.match(/\p{Script=Latin}/gu) || []).length).filter(Boolean);
+  const letters = words.reduce((a, b) => a + b, 0);
+  return letters >= 30 && letters / words.length > 10; // ordinary references average 4 to 7
+}
+
+function splitGluedWord(word) {
+  const humps = word.split(/(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu}{2})(?=\p{Lu}\p{Ll}{2})/u);
+  const parts = [];
+  for (const h of humps) {
+    if (parts.length && NAME_PREFIX.test(parts.at(-1))) parts[parts.length - 1] += h; // McDonald, LeCun
+    else parts.push(h);
+  }
+  return parts
+    .map((p) =>
+      p
+        .replace(/^(Transactions|Conference|Advances|Journal|Proceedings)(on|in|of)(the)?$/, (_, a, b, c) => [a, b, c].filter(Boolean).join(" "))
+        .replace(GLUED_TAIL_RE, (_, a, b) => `${a} ${b.replace(/(?<=.)the$/, " the")}`)
+    )
+    .join(" ");
+}
+
+// Best-effort word boundaries from punctuation, capitals and common function words.
+// Links and DOIs are left untouched.
+export function restoreSpaces(text) {
+  const fix = (s) =>
+    s
+      .replace(/(\p{Ll})et\s*al\b(?=\.?[\s,.(“"]|$)/gu, "$1 et al")
+      .replace(/([,;:])(?=[\p{L}“])/gu, "$1 ")
+      .replace(/(?<=\p{L}),(?=\d)/gu, ", ")
+      .replace(/(?<=[\p{Ll}\d)]|\p{Lu})\.(?=\p{Lu}\p{Ll}|“)/gu, ". ")
+      .replace(/(?<=[\p{L}.,])(?=“)/gu, " ")
+      .replace(/”(?=[\p{L}\d])/gu, "” ")
+      .replace(/\p{L}{5,}/gu, splitGluedWord);
+  let out = "";
+  let pos = 0;
+  for (const m of text.matchAll(LINKISH_RE)) {
+    out += fix(text.slice(pos, m.index)) + m[0];
+    pos = m.index + m[0].length;
+  }
+  return (out + fix(text.slice(pos))).replace(/\s+/g, " ").trim();
 }
 
 function splitPlain(text) {
@@ -727,8 +781,11 @@ export function extractFields(raw) {
   if (/^@\s*[a-zA-Z]+\s*[{(]/.test(original)) return parseBibTeXEntry(original);
   if (RIS_RE.test(original)) return parseRISEntry(original);
 
-  const text = original.replace(/\s+/g, " ").replace(MARKER_RE, "").trim();
-  const f = { raw: text, format: "text" };
+  const pasted = original.replace(/\s+/g, " ").replace(MARKER_RE, "").trim();
+  const lostSpaces = hasLostSpaces(pasted);
+  const text = lostSpaces ? restoreSpaces(pasted) : pasted;
+  const f = { raw: pasted, format: "text" };
+  if (lostSpaces) f.lostSpaces = true;
 
   const doiSrc = text.match(/(?:doi\.org\/|doi:?\s*)(10\.\d{4,9}\/[^\s"'<>]+)/i)?.[1] || text;
   f.doi = cleanDoi(doiSrc);

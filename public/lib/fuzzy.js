@@ -131,6 +131,9 @@ export function titleSimilarity(entryTitle = "", recordTitle = "") {
   const nR = normalize(recordTitle);
   if (!nE || !nR) return 0;
   if (nE === nR) return 1;
+  // Text copied from a PDF can lose or gain spaces, so spacing alone is never a difference.
+  const squash = (s) => normalize(s).replace(/ /g, "");
+  if (squash(entryTitle) === squash(recordTitle)) return 1;
 
   const eHasSub = SUBTITLE_SPLIT.test(entryTitle);
   const rHasSub = SUBTITLE_SPLIT.test(recordTitle);
@@ -138,7 +141,7 @@ export function titleSimilarity(entryTitle = "", recordTitle = "") {
   if (eHasSub && rHasSub) pairs.push([mainTitle(entryTitle), mainTitle(recordTitle)]);
   else if (!eHasSub && rHasSub) pairs.push([entryTitle, mainTitle(recordTitle)]); // citation dropped the subtitle
 
-  let score = 0;
+  let score = pairs.some(([a, b]) => squash(a).length >= 12 && squash(a) === squash(b)) ? 0.97 : 0;
   for (const [a, b] of pairs) {
     const na = normalize(a);
     const nb = normalize(b);

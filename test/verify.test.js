@@ -138,3 +138,25 @@ test("an Epub year in the citation also counts against the record", async () => 
   assert.equal(v.status, "verified");
   assert.equal(v.checks.find((c) => c.id === "year").status, "pass");
 });
+
+const DORSEY = cr("10.3233/jpd-181474", "The Emerging Evidence of the Parkinson Pandemic", ["Dorsey", "Sherer", "Okun", "Bloem"], 2018, "Journal of Parkinson's Disease");
+
+test("a reference pasted from a PDF without spaces is verified, not called fabricated", async () => {
+  routes.push([/api\.crossref\.org\/works\?.*Emerging%20Evidence%20of%20the%20Parkinson/, () => json({ message: { items: [DORSEY] } })]);
+  const v = await check("E. R.Dorseyet al., “TheEmergingEvidenceof theParkinsonPan demic,”JournalofParkinson’sDisease,vol.8,no.s1,pp.S3–S8,2018.");
+  assert.equal(v.status, "verified");
+  assert.equal(v.matchedRecord.doi, "10.3233/jpd-181474");
+});
+
+test("a lowercase title without spaces is found through its journal and volume", async () => {
+  routes.push([/api\.crossref\.org\/works\?.*bibliographic=Journal%20of%20Parkinson/, () => json({ message: { items: [DORSEY] } })]);
+  routes.push(crSearch(UNRELATED));
+  const v = await check("E.R.Dorseyetal.,“Theemergingevidenceoftheparkinsonpandemic,”JournalofParkinson’sDisease,vol.8,no.s1,pp.S3–S8,2018.");
+  assert.equal(v.status, "verified");
+});
+
+test("a made-up reference without spaces is still flagged", async () => {
+  routes.push(crSearch(DORSEY, UNRELATED));
+  const v = await check("E. R.Dorseyet al., “QuantumTeleportationof theParkinsonGenome,”JournalofParkinson’sDisease,vol.8,no.s1,pp.S3–S8,2018.");
+  assert.notEqual(v.status, "verified");
+});
