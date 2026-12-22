@@ -53,11 +53,11 @@ Mixed lists work too. Verified entries can be copied as **APA, IEEE, MLA or BibT
 ## How it works
 
 ```mermaid
-flowchart LR
-    A[Your bibliography] --> B[Split and parse<br>each reference]
-    B --> C[Resolve identifiers<br>DOI, arXiv, PubMed, ISBN, URL]
-    C --> D[Search registries<br>if still unsettled]
-    D --> E[Score the<br>closest record]
+flowchart TB
+    A[Your bibliography] --> B[Split and parse each reference]
+    B --> C[Resolve identifiers: DOI, arXiv, PubMed, ISBN, URL]
+    C --> D[Search the registries if still unsettled]
+    D --> E[Score the closest record]
     E --> F([Verified])
     E --> G([Needs review])
     E --> H([Likely fabricated])
