@@ -176,7 +176,7 @@ public/lib/        verification engine, shared by server and browser
 test/              node:test suites
 ```
 
-Found a reference that gets the wrong verdict? [Open an issue](https://github.com/TakMashhido/VeriBib/issues) and paste its text exactly as you entered it. For anything else, write to [contact@koustavmondal.com](mailto:contact@koustavmondal.com).
+Found a reference that gets the wrong verdict? [Open an issue](https://github.com/TakMashhido/VeriBib/issues) and paste its text exactly as you entered it. For anything else, write to [contact@koustavmondal.com](mailto:koustav@koustavmondal.com).
 
 ## License
 
