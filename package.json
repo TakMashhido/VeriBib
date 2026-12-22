@@ -21,8 +21,8 @@
     "doi",
     "academic"
   ],
-  "author": "Koustav Kumar Mondal (https://koustav.isroot.in)",
-  "homepage": "https://takmashhido.github.io/VeriBib/",
+  "author": "Koustav Kumar Mondal <koustav@koustavmondal.com> (https://koustavmondal.com)",
+  "homepage": "https://koustavmondal.com/VeriBib/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/TakMashhido/VeriBib.git"
